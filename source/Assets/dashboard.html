@@ -82,6 +82,7 @@
   .dir-Export { color: var(--important); }
   .dir-None { color: var(--warning); }
   .muted { color: var(--text-secondary); }
+  .file-folder { font-size: 12px; font-weight: 600; opacity: 0.65; }
 
   .results { min-height: 240px; display: flex; flex-direction: column; }
   .placeholder { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; padding: 24px; }
@@ -253,6 +254,8 @@ const state = {
   applying: false,
   selection: [],     // index -> bool
   kindOverrides: {}, // index -> kind
+  planAbort: null,   // aborts the running plan request
+  folders: new Map(), // managed folder ID -> name
 };
 
 /* =========================
@@ -275,8 +278,8 @@ function apiHeaders() {
   return h;
 }
 
-async function apiPost(url, body) {
-  const res = await fetch(url, { method: 'POST', headers: apiHeaders(), body: JSON.stringify(body) });
+async function apiPost(url, body, signal) {
+  const res = await fetch(url, { method: 'POST', headers: apiHeaders(), body: JSON.stringify(body), signal });
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
@@ -434,7 +437,12 @@ els.targetId.addEventListener('keydown', event => { if (event.key === 'Enter') h
    PLAN & APPLY
    ========================= */
 async function handlePlan() {
-  if (state.planning) return;
+  // While planning, the button cancels: aborting the request stops the plan
+  // on the server too.
+  if (state.planning) {
+    state.planAbort?.abort();
+    return;
+  }
   const scope = els.scope.value;
   const id = els.targetId.value.trim();
   if (scope !== 'All' && !(Number(id) > 0)) {
@@ -443,17 +451,21 @@ async function handlePlan() {
   }
 
   const url = scope === 'All' ? '/api/v3/AniDB/MyList/Sync/Plan' : `/api/v3/AniDB/MyList/Sync/Plan/${scope}/${Number(id)}`;
+  const abort = new AbortController();
+  state.planAbort = abort;
   state.planning = true;
   render();
   try {
-    const plan = await apiPost(url, readOptions());
+    const plan = await apiPost(url, readOptions(), abort.signal);
     state.plan = plan;
     // Pre-select only the steps that would actually change something.
     state.selection = plan.Actions.map(action => action.Direction !== 'None');
     state.kindOverrides = {};
   } catch (err) {
-    toast('error', 'Planning failed', err.message);
+    if (abort.signal.aborted) toast('info', 'Planning cancelled');
+    else toast('error', 'Planning failed', err.message);
   } finally {
+    state.planAbort = null;
     state.planning = false;
     render();
   }
@@ -506,10 +518,15 @@ function localWatched(action) {
   return watchedAt ? formatLocal(watchedAt) : 'Unwatched';
 }
 
-function fileName(action) {
+/** The file's name, and its folder as the Web UI's utilities show it. */
+function fileLocation(action) {
   const location = action.File?.Locations?.[0];
   if (!location?.RelativePath) return null;
-  return location.RelativePath.split(/[/\\]/).pop();
+  const parts = location.RelativePath.split(/[/\\]/);
+  const name = parts.pop();
+  const directory = parts.filter(Boolean).join('/') || 'Root Level';
+  const folderName = state.folders.get(location.ManagedFolderID) ?? '<Unknown>';
+  return { name, folder: `${folderName} - ${directory}`, path: location.RelativePath };
 }
 
 function entryCell(entry) {
@@ -521,7 +538,7 @@ function entryCell(entry) {
 }
 
 function rowHtml(action, index) {
-  const name = fileName(action);
+  const file = fileLocation(action);
   const kind = kindOf(index);
   const options = ACTION_KINDS.map(item => `<option value="${item}"${item === kind ? ' selected' : ''}>${item}</option>`).join('');
   return `<tr data-index="${index}"${state.selection[index] ? ' class="selected"' : ''}>`
@@ -530,7 +547,9 @@ function rowHtml(action, index) {
     + `<td data-label="Direction" class="direction dir-${escapeHtml(action.Direction)}">${escapeHtml(action.Direction)}</td>`
     + `<td data-label="Description">${escapeHtml(action.Description)}</td>`
     + `<td data-label="File / Episode"><div>`
-    + `<div>${name ? escapeHtml(name) : '<span class="muted">No file</span>'}</div>`
+    + (file
+      ? `<div class="file-folder" title="${escapeHtml(file.path)}">${escapeHtml(file.folder)}</div><div title="${escapeHtml(file.path)}">${escapeHtml(file.name)}</div>`
+      : '<div><span class="muted">No file</span></div>')
     + `<div class="muted">${escapeHtml(action.Episode?.Name ?? '—')}${action.AnidbEpisodeID ? ` (AniDB ${escapeHtml(action.AnidbEpisodeID)})` : ''}</div>`
     + `</div></td>`
     + `<td data-label="Local">${escapeHtml(localWatched(action))}</td>`
@@ -563,8 +582,8 @@ function updateControls() {
     : `<strong>${total}</strong> Steps`;
   els.applyButton.textContent = state.applying ? 'Applying…' : `Apply ${selected} Selected`;
   els.applyButton.disabled = selected === 0 || state.applying || state.planning;
-  els.planButton.textContent = state.planning ? 'Planning…' : 'Plan';
-  els.planButton.disabled = state.planning || state.applying;
+  els.planButton.textContent = state.planning ? 'Cancel' : 'Plan';
+  els.planButton.disabled = state.applying;
   for (const box of els.results.querySelectorAll('.select-all')) {
     box.checked = total > 0 && selected === total;
     box.indeterminate = selected > 0 && selected < total;
@@ -640,6 +659,18 @@ function start() {
   $('app').style.display = '';
   readUrl();
   render();
+  loadFolders();
+}
+
+// Names the managed folders in the file column; without them the column
+// still shows the path.
+async function loadFolders() {
+  try {
+    const res = await fetch('/api/v3/ManagedFolder', { headers: apiHeaders() });
+    if (!res.ok) return;
+    state.folders = new Map((await res.json()).map(folder => [folder.ID, folder.Name]));
+    if (state.plan) render();
+  } catch {}
 }
 
 if (getAuthToken()) start();
