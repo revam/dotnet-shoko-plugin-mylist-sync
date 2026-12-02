@@ -1,0 +1,14 @@
+{
+  "id": "65219a92-66c3-4832-8791-edd68c473324",
+  "name": "MyList Sync",
+  "overview": "Plan an AniDB MyList sync, review every step it would take, and apply only the ones you pick.",
+  "authors": "revam",
+  "repository_url": "https://github.com/revam/dotnet-shoko-plugin-mylist-sync",
+  "tags": [
+    "anidb",
+    "mylist",
+    "sync",
+    "web-page"
+  ],
+  "releases": []
+}
