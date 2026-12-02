@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MyList Sync</title>
+<style>
+  :root {
+    --bg-main: #1a1b23;
+    --bg-panel: #21222d;
+    --bg-selected: #262a3a;
+    --border: #2d2e3a;
+    --text-primary: #e0e0e0;
+    --text-secondary: #9a9aad;
+    --accent: #5293e0;
+    --accent-hover: #3a7bc8;
+    --danger: #e05452;
+    --danger-hover: #c94442;
+    --important: #e0a052;
+    --warning: #d8c35a;
+    --success: #52b07e;
+    --input-bg: #1e1f29;
+    --table-header: #282a36;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 14px;
+    background: var(--bg-main);
+    color: var(--text-primary);
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg-main); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .app { max-width: 1400px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+  .panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px; }
+  .panel-header {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px;
+    margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+  .panel-header h1 { font-size: 20px; font-weight: 600; }
+  .count { color: var(--text-secondary); }
+  .count strong { color: var(--text-primary); }
+
+  .row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
+  .row:last-child { margin-bottom: 0; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field label { font-size: 13px; color: var(--text-secondary); }
+  select, input[type="number"], input[type="text"] {
+    background: var(--input-bg); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    height: 36px; padding: 0 10px; font: inherit; outline: none; max-width: 100%;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  input:disabled { opacity: 0.5; }
+  input[type="number"] { width: 140px; }
+  input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+  .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+
+  .btn {
+    border: none; border-radius: var(--radius-sm); height: 36px; padding: 0 18px; font: inherit; font-weight: 600;
+    cursor: pointer; color: #fff; white-space: nowrap;
+  }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn-primary { background: var(--accent); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-danger { background: var(--danger); }
+  .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
+
+  .summary { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; margin-top: 16px; }
+  .dir-Import { color: var(--accent); }
+  .dir-Export { color: var(--important); }
+  .dir-None { color: var(--warning); }
+  .muted { color: var(--text-secondary); }
+
+  .results { min-height: 240px; display: flex; flex-direction: column; }
+  .placeholder { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; padding: 24px; }
+  .spinner {
+    width: 48px; height: 48px; border: 4px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+  thead { background: var(--table-header); }
+  th, td { padding: 8px; vertical-align: top; }
+  tbody tr { border-bottom: 1px solid var(--border); }
+  tbody tr.selected { background: var(--bg-selected); }
+  td.direction { font-weight: 600; }
+  td select { height: 30px; padding: 0 6px; font-size: 13px; }
+
+  /* Narrow widths: every row becomes a card, each cell labelled. */
+  @media (max-width: 820px) {
+    .app { padding: 12px; gap: 12px; }
+    .panel { padding: 14px; }
+    thead { display: none; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    tbody tr { padding: 8px 0; }
+    td { padding: 3px 4px; display: flex; gap: 8px; }
+    td::before { content: attr(data-label); flex: 0 0 96px; color: var(--text-secondary); font-weight: 400; }
+    td.select-cell::before { content: 'Selected'; }
+    .select-all-narrow { display: inline-flex !important; }
+  }
+  .select-all-narrow { display: none; margin-bottom: 8px; }
+
+  .toast {
+    position: fixed; right: 16px; bottom: 16px; left: 16px; margin-left: auto; max-width: 420px;
+    background: var(--bg-panel); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+    border-radius: var(--radius-md); padding: 12px 14px; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+    display: none; z-index: 10;
+  }
+  .toast.error { border-left-color: var(--danger); }
+  .toast.success { border-left-color: var(--success); }
+  .toast .title { font-weight: 600; }
+  .toast .body { color: var(--text-secondary); white-space: pre-wrap; word-break: break-word; }
+
+  .login-card {
+    max-width: 480px; margin: 80px auto; padding: 24px; background: var(--bg-panel);
+    border: 1px solid var(--border); border-radius: var(--radius-lg);
+  }
+  .login-card h2 { font-size: 18px; margin-bottom: 8px; }
+  .login-card p { color: var(--text-secondary); margin-bottom: 16px; }
+  .login-row { display: flex; gap: 8px; }
+  .login-row input { flex: 1; min-width: 0; }
+  .login-status { font-size: 13px; margin-top: 10px; color: var(--danger); }
+</style>
+</head>
+<body>
+
+<div class="login-card" id="loginCard" style="display:none">
+  <h2>Authentication Required</h2>
+  <p>
+    No Shoko session found in localStorage. Enter an admin's API key to continue.
+  </p>
+  <div class="login-row">
+    <input type="text" id="apiKeyInput" placeholder="Enter API key...">
+    <button class="btn btn-primary" id="saveAuth">Authenticate</button>
+  </div>
+  <div class="login-status" id="loginStatus"></div>
+</div>
+
+<div class="app" id="app" style="display:none">
+  <div class="panel">
+    <div class="panel-header">
+      <h1>MyList Sync</h1>
+      <span class="count" id="itemCount"><strong>0</strong> Steps</span>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="scope">Scope</label>
+        <select id="scope">
+          <option>All</option>
+          <option>Group</option>
+          <option>Series</option>
+          <option>Episode</option>
+          <option>File</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="targetId" id="targetIdLabel">ID (not used)</label>
+        <input id="targetId" type="number" min="1" placeholder="ID" disabled>
+      </div>
+      <button class="btn btn-primary" id="planButton">Plan</button>
+      <button class="btn btn-danger" id="applyButton" disabled>Apply 0 Selected</button>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="watchedSyncMode">Watched Sync Mode</label>
+        <select id="watchedSyncMode">
+          <option value="Ignore">Ignore</option>
+          <option value="TrustLocal" selected>Trust Local</option>
+          <option value="TrustRemote">Trust Remote</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="watchedEpisodeMode">Watched Episode Mode</label>
+        <select id="watchedEpisodeMode">
+          <option value="Ignore">Ignore</option>
+          <option value="AttachToOldest" selected>Attach To Oldest</option>
+          <option value="CreateGeneric">Create Generic</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="targets">Targets</label>
+        <select id="targets">
+          <option value="3" selected>Videos + Episodes</option>
+          <option value="1">Videos</option>
+          <option value="2">Episodes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fetchMode">Fetch Mode</label>
+        <select id="fetchMode">
+          <option value="-1">Auto</option>
+          <option value="7" selected>Default (HTTP + Cache + UDP)</option>
+          <option value="4">Cache only</option>
+          <option value="1">HTTP only</option>
+          <option value="15">Default, ignore freshness</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row checks">
+      <label class="check"><input type="checkbox" id="readWatched" checked> Read Watched</label>
+      <label class="check"><input type="checkbox" id="readUnwatched"> Read Unwatched</label>
+      <label class="check"><input type="checkbox" id="setWatched" checked> Set Watched</label>
+      <label class="check"><input type="checkbox" id="setUnwatched"> Set Unwatched</label>
+      <label class="check"><input type="checkbox" id="updateStates" checked> Update States</label>
+      <label class="check"><input type="checkbox" id="includeNoOperations"> Include No Operations</label>
+    </div>
+
+    <div class="summary" id="summary" style="display:none"></div>
+  </div>
+
+  <div class="panel results" id="results"></div>
+</div>
+
+<div class="toast" id="toast"><div class="title"></div><div class="body"></div></div>
+
+<script>
+/* =========================
+   CONSTANTS
+   ========================= */
+const SCOPES = ['All', 'Group', 'Series', 'Episode', 'File'];
+
+// The server's MylistSyncActionKind, which it writes and reads as strings.
+const ACTION_KINDS = [
+  'ImportWatchedState',
+  'ExportWatchedState',
+  'ExportEntryAddition',
+  'ExportEntryRemoval',
+  'NoOperation',
+];
+
+/* =========================
+   STATE
+   ========================= */
+const state = {
+  plan: null,
+  planning: false,
+  applying: false,
+  selection: [],     // index -> bool
+  kindOverrides: {}, // index -> kind
+};
+
+/* =========================
+   AUTH & API HELPERS
+   ========================= */
+// The Web UI keeps its session in localStorage on the same origin, so the
+// page reads the API key from there; a key entered by hand goes there too.
+function getAuthToken() {
+  try {
+    const raw = localStorage.getItem('apiSession');
+    if (raw) { const s = JSON.parse(raw); if (s?.apikey) return s.apikey; }
+  } catch {}
+  return null;
+}
+
+function apiHeaders() {
+  const h = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+  const t = getAuthToken();
+  if (t) h['apikey'] = t;
+  return h;
+}
+
+async function apiPost(url, body) {
+  const res = await fetch(url, { method: 'POST', headers: apiHeaders(), body: JSON.stringify(body) });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) throw new Error(describeError(res.status, data));
+  return data;
+}
+
+// Turns the server's answers into one readable message: a plain string
+// (404, 409), a validation problem with its errors (400), or the status.
+function describeError(status, data) {
+  if (status === 401) return 'Not signed in. The API key was refused.';
+  if (status === 403) return 'Only an admin can plan or apply a MyList sync.';
+  if (typeof data === 'string' && data) return data;
+  if (data && typeof data === 'object') {
+    const lines = [];
+    if (data.title) lines.push(data.title);
+    if (data.errors && typeof data.errors === 'object') {
+      for (const [key, messages] of Object.entries(data.errors)) {
+        for (const message of [].concat(messages)) lines.push(key ? `${key}: ${message}` : message);
+      }
+    }
+    if (lines.length) return lines.join('\n');
+  }
+  return `HTTP ${status}`;
+}
+
+/* =========================
+   DOM REFERENCES
+   ========================= */
+const $ = id => document.getElementById(id);
+const els = {
+  scope: $('scope'),
+  targetId: $('targetId'),
+  targetIdLabel: $('targetIdLabel'),
+  planButton: $('planButton'),
+  applyButton: $('applyButton'),
+  watchedSyncMode: $('watchedSyncMode'),
+  watchedEpisodeMode: $('watchedEpisodeMode'),
+  targets: $('targets'),
+  fetchMode: $('fetchMode'),
+  readWatched: $('readWatched'),
+  readUnwatched: $('readUnwatched'),
+  setWatched: $('setWatched'),
+  setUnwatched: $('setUnwatched'),
+  updateStates: $('updateStates'),
+  includeNoOperations: $('includeNoOperations'),
+  summary: $('summary'),
+  results: $('results'),
+  itemCount: $('itemCount'),
+  toast: $('toast'),
+};
+
+/* =========================
+   UTILS
+   ========================= */
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+const pad = n => String(n).padStart(2, '0');
+
+// The server writes UTC dates; one written without a zone is read as UTC.
+function parseUtc(value) {
+  if (!value) return null;
+  const text = /[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`;
+  const date = new Date(text);
+  return isNaN(date) ? null : date;
+}
+
+function formatLocal(date, withTime = true) {
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return withTime ? `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}` : day;
+}
+
+function formatUtc(date) {
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} `
+    + `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
+}
+
+function relative(date) {
+  const seconds = Math.round((date - Date.now()) / 1000);
+  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  const units = [['day', 86400], ['hour', 3600], ['minute', 60]];
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit);
+  }
+  return rtf.format(seconds, 'second');
+}
+
+let toastTimer = null;
+function toast(kind, title, body = '') {
+  els.toast.className = `toast ${kind}`;
+  els.toast.querySelector('.title').textContent = title;
+  els.toast.querySelector('.body').textContent = body;
+  els.toast.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, kind === 'error' ? 10000 : 5000);
+}
+els.toast.addEventListener('click', () => { els.toast.style.display = 'none'; });
+
+/* =========================
+   OPTIONS & SCOPE
+   ========================= */
+function readOptions() {
+  return {
+    FetchMode: Number(els.fetchMode.value),
+    Targets: Number(els.targets.value),
+    WatchedSyncMode: els.watchedSyncMode.value,
+    WatchedEpisodeMode: els.watchedEpisodeMode.value,
+    ReadWatched: els.readWatched.checked,
+    ReadUnwatched: els.readUnwatched.checked,
+    SetWatched: els.setWatched.checked,
+    SetUnwatched: els.setUnwatched.checked,
+    UpdateStates: els.updateStates.checked,
+    IncludeNoOperations: els.includeNoOperations.checked,
+  };
+}
+
+function updateScopeField() {
+  const scope = els.scope.value;
+  els.targetId.disabled = scope === 'All';
+  els.targetIdLabel.textContent = scope === 'All' ? 'ID (not used)' : `${scope} ID`;
+}
+
+// Keeps ?scope=…&id=… in step with the form, so the page can be linked to.
+function syncUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const scope = els.scope.value;
+  const id = els.targetId.value.trim();
+  if (scope === 'All') params.delete('scope'); else params.set('scope', scope);
+  if (scope === 'All' || !id) params.delete('id'); else params.set('id', id);
+  const query = params.toString();
+  try { history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '')); } catch {}
+}
+
+function readUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const scope = SCOPES.find(item => item.toLowerCase() === (params.get('scope') || '').toLowerCase());
+  if (scope) els.scope.value = scope;
+  const id = Number(params.get('id'));
+  if (Number.isInteger(id) && id > 0) els.targetId.value = String(id);
+  updateScopeField();
+}
+
+els.scope.addEventListener('change', () => { updateScopeField(); syncUrl(); });
+els.targetId.addEventListener('input', syncUrl);
+els.targetId.addEventListener('keydown', event => { if (event.key === 'Enter') handlePlan(); });
+
+/* =========================
+   PLAN & APPLY
+   ========================= */
+async function handlePlan() {
+  if (state.planning) return;
+  const scope = els.scope.value;
+  const id = els.targetId.value.trim();
+  if (scope !== 'All' && !(Number(id) > 0)) {
+    toast('error', 'An ID is required', `Planning by ${scope} needs an ID to scope to.`);
+    return;
+  }
+
+  const url = scope === 'All' ? '/api/v3/AniDB/MyList/Sync/Plan' : `/api/v3/AniDB/MyList/Sync/Plan/${scope}/${Number(id)}`;
+  state.planning = true;
+  render();
+  try {
+    const plan = await apiPost(url, readOptions());
+    state.plan = plan;
+    // Pre-select only the steps that would actually change something.
+    state.selection = plan.Actions.map(action => action.Direction !== 'None');
+    state.kindOverrides = {};
+  } catch (err) {
+    toast('error', 'Planning failed', err.message);
+  } finally {
+    state.planning = false;
+    render();
+  }
+}
+
+async function handleApply() {
+  const indexes = selectedIndexes();
+  if (state.applying || indexes.length === 0) return;
+  if (!confirm(`Apply ${indexes.length} selected step(s)? Exports change your MyList on AniDB.`)) return;
+
+  const actions = state.plan.Actions;
+  const body = {
+    Actions: indexes.map(index => ({
+      Kind: kindOf(index),
+      FileID: actions[index].FileID ?? null,
+      AnidbEpisodeID: actions[index].AnidbEpisodeID ?? null,
+      MylistID: actions[index].MylistID ?? null,
+    })),
+  };
+
+  state.applying = true;
+  updateControls();
+  try {
+    const result = await apiPost('/api/v3/AniDB/MyList/Sync/Plan/Apply', body);
+    toast('success', 'Plan applied', `${result?.Actions?.length ?? 0} step(s) carried out.`);
+    state.plan = null;
+    state.selection = [];
+    state.kindOverrides = {};
+  } catch (err) {
+    toast('error', 'Applying failed', err.message);
+  } finally {
+    state.applying = false;
+    render();
+  }
+}
+
+els.planButton.addEventListener('click', handlePlan);
+els.applyButton.addEventListener('click', handleApply);
+
+/* =========================
+   RENDERING
+   ========================= */
+const actionsOf = () => state.plan?.Actions ?? [];
+const selectedIndexes = () => actionsOf().map((_, index) => index).filter(index => state.selection[index]);
+const kindOf = index => state.kindOverrides[index] ?? actionsOf()[index].Kind;
+
+/** The local side of the comparison, as the entry is the AniDB side. */
+function localWatched(action) {
+  const watchedAt = parseUtc(action.FileUserData?.LastWatchedAt ?? action.EpisodeUserData?.LastPlayedAt);
+  return watchedAt ? formatLocal(watchedAt) : 'Unwatched';
+}
+
+function fileName(action) {
+  const location = action.File?.Locations?.[0];
+  if (!location?.RelativePath) return null;
+  return location.RelativePath.split(/[/\\]/).pop();
+}
+
+function entryCell(entry) {
+  if (!entry) return '<span class="muted">No entry</span>';
+  const viewedAt = parseUtc(entry.ViewedAt);
+  const viewed = entry.IsViewed ? `Viewed ${viewedAt ? formatLocal(viewedAt, false) : ''}` : 'Unviewed';
+  return `<div>lid ${escapeHtml(entry.MylistID)} · ${escapeHtml(entry.State)}</div>`
+    + `<div class="muted">${escapeHtml(viewed)}${entry.IsGeneric ? ' · generic' : ''}</div>`;
+}
+
+function rowHtml(action, index) {
+  const name = fileName(action);
+  const kind = kindOf(index);
+  const options = ACTION_KINDS.map(item => `<option value="${item}"${item === kind ? ' selected' : ''}>${item}</option>`).join('');
+  return `<tr data-index="${index}"${state.selection[index] ? ' class="selected"' : ''}>`
+    + `<td class="select-cell"><input type="checkbox" class="select-row" aria-label="Select step ${index + 1}"${state.selection[index] ? ' checked' : ''}></td>`
+    + `<td data-label="Kind"><select class="kind" aria-label="Kind of step ${index + 1}">${options}</select></td>`
+    + `<td data-label="Direction" class="direction dir-${escapeHtml(action.Direction)}">${escapeHtml(action.Direction)}</td>`
+    + `<td data-label="Description">${escapeHtml(action.Description)}</td>`
+    + `<td data-label="File / Episode"><div>`
+    + `<div>${name ? escapeHtml(name) : '<span class="muted">No file</span>'}</div>`
+    + `<div class="muted">${escapeHtml(action.Episode?.Name ?? '—')}${action.AnidbEpisodeID ? ` (AniDB ${escapeHtml(action.AnidbEpisodeID)})` : ''}</div>`
+    + `</div></td>`
+    + `<td data-label="Local">${escapeHtml(localWatched(action))}</td>`
+    + `<td data-label="AniDB Entry"><div>${entryCell(action.Entry)}</div></td>`
+    + `</tr>`;
+}
+
+function renderSummary() {
+  if (!state.plan) {
+    els.summary.style.display = 'none';
+    return;
+  }
+  const counts = { Import: 0, Export: 0, None: 0 };
+  for (const action of actionsOf()) counts[action.Direction] = (counts[action.Direction] ?? 0) + 1;
+  const createdAt = parseUtc(state.plan.CreatedAt);
+  els.summary.innerHTML = (createdAt ? `<span>Planned ${formatUtc(createdAt)} UTC (${escapeHtml(relative(createdAt))})</span>` : '')
+    + `<span class="dir-Import">Import: ${counts.Import}</span>`
+    + `<span class="dir-Export">Export: ${counts.Export}</span>`
+    + `<span class="dir-None">No change: ${counts.None}</span>`;
+  els.summary.style.display = '';
+}
+
+// The parts that change with the selection, kept apart from the table so a
+// click on one row does not rebuild every row of a long plan.
+function updateControls() {
+  const total = actionsOf().length;
+  const selected = selectedIndexes().length;
+  els.itemCount.innerHTML = selected > 0
+    ? `<strong>${total}</strong> Steps · <strong>${selected}</strong> Selected`
+    : `<strong>${total}</strong> Steps`;
+  els.applyButton.textContent = state.applying ? 'Applying…' : `Apply ${selected} Selected`;
+  els.applyButton.disabled = selected === 0 || state.applying || state.planning;
+  els.planButton.textContent = state.planning ? 'Planning…' : 'Plan';
+  els.planButton.disabled = state.planning || state.applying;
+  for (const box of els.results.querySelectorAll('.select-all')) {
+    box.checked = total > 0 && selected === total;
+    box.indeterminate = selected > 0 && selected < total;
+  }
+}
+
+function render() {
+  renderSummary();
+  const actions = actionsOf();
+  if (state.planning) {
+    els.results.innerHTML = '<div class="placeholder"><div class="spinner" role="status" aria-label="Planning"></div></div>';
+  } else if (!state.plan) {
+    els.results.innerHTML = '<div class="placeholder">Choose a scope and select Plan to see what a sync would do.</div>';
+  } else if (actions.length === 0) {
+    els.results.innerHTML = '<div class="placeholder">Nothing to do — everything is already in the desired state.</div>';
+  } else {
+    els.results.innerHTML = '<label class="check select-all-narrow"><input type="checkbox" class="select-all"> Select all</label>'
+      + '<table><thead><tr>'
+      + '<th style="width:40px"><input type="checkbox" class="select-all" aria-label="Select all"></th>'
+      + '<th>Kind</th><th>Direction</th><th>Description</th><th>File / Episode</th><th>Local</th><th>AniDB Entry</th>'
+      + `</tr></thead><tbody>${actions.map(rowHtml).join('')}</tbody></table>`;
+  }
+  updateControls();
+}
+
+els.results.addEventListener('change', event => {
+  const target = event.target;
+  if (target.classList.contains('select-all')) {
+    state.selection = actionsOf().map(() => target.checked);
+    for (const row of els.results.querySelectorAll('tbody tr')) {
+      row.classList.toggle('selected', target.checked);
+      row.querySelector('.select-row').checked = target.checked;
+    }
+    updateControls();
+    return;
+  }
+
+  const row = target.closest('tr[data-index]');
+  if (!row) return;
+  const index = Number(row.dataset.index);
+  if (target.classList.contains('select-row')) {
+    state.selection[index] = target.checked;
+    row.classList.toggle('selected', target.checked);
+    updateControls();
+  } else if (target.classList.contains('kind')) {
+    state.kindOverrides[index] = target.value;
+  }
+});
+
+/* =========================
+   MANUAL AUTH
+   ========================= */
+$('saveAuth').addEventListener('click', () => {
+  const key = $('apiKeyInput').value.trim();
+  if (!key) {
+    $('loginStatus').textContent = 'Enter a valid API key.';
+    return;
+  }
+  try {
+    localStorage.setItem('apiSession', JSON.stringify({ apikey: key, username: 'manual', rememberUser: true, version: '1' }));
+  } catch {
+    $('loginStatus').textContent = 'Could not store the key in localStorage.';
+    return;
+  }
+  start();
+});
+
+/* =========================
+   INIT
+   ========================= */
+function start() {
+  $('loginCard').style.display = 'none';
+  $('app').style.display = '';
+  readUrl();
+  render();
+}
+
+if (getAuthToken()) start();
+else $('loginCard').style.display = '';
+</script>
+</body>
+</html>
