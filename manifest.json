@@ -5,10 +5,32 @@
   "authors": "revam",
   "repository_url": "https://github.com/revam/dotnet-shoko-plugin-mylist-sync",
   "tags": [
+    "resource-resolver",
     "anidb",
     "mylist",
     "sync",
     "web-page"
   ],
-  "releases": []
+  "is_meta": false,
+  "releases": [
+    {
+      "version": "0.1.0",
+      "tag": "v0.1.0",
+      "released_at": "2026-12-02T00:46:15.9545905Z",
+      "channel": "Stable",
+      "release_notes": "First release. Plan an AniDB MyList sync for the whole collection, a group, a series, an episode or a file; review every step it would take; and apply only the ones you pick.\n\nThe page opens from the plugin\u0027s pages in the Web UI, and from a \u0022MyList Sync\u0022 link on series and episodes. It is for admins only.\n\nRequires Shoko Server 6.0.0 or later.",
+      "is_meta": false,
+      "dependencies": [],
+      "archives": [
+        {
+          "runtime": "any",
+          "abstraction": "6.0.0",
+          "url": "https://github.com/revam/dotnet-shoko-plugin-mylist-sync/releases/download/v0.1.0/MylistSync-v0.1.0-any.zip",
+          "checksum": "sha256:d3d0bdae37c92aa490d21e6184e7a23bfd6c1ac1e6f8a434413cdb6d782870c7",
+          "packed_size": 32394,
+          "unpacked_size": 72387
+        }
+      ]
+    }
+  ]
 }
