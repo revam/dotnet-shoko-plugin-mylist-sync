@@ -14,6 +14,25 @@
   "is_meta": false,
   "releases": [
     {
+      "version": "0.1.1",
+      "tag": "v0.1.1",
+      "released_at": "2026-12-02T01:27:26.0566412Z",
+      "channel": "Stable",
+      "release_notes": "- The file column shows each file\u0027s managed folder and directory above its name, as the Web UI\u0027s utilities do.\n- The Plan button turns into Cancel while a plan runs. On a server that has the MyList sync cancellation fix, cancelling also stops the plan on the server.",
+      "is_meta": false,
+      "dependencies": [],
+      "archives": [
+        {
+          "runtime": "any",
+          "abstraction": "6.0.0",
+          "url": "https://github.com/revam/dotnet-shoko-plugin-mylist-sync/releases/download/v0.1.1/MylistSync-v0.1.1-any.zip",
+          "checksum": "sha256:c4635fb200c23f0fab424366a097c4250db8e363ca072b6d0b0f3edd4f59beb2",
+          "packed_size": 32952,
+          "unpacked_size": 73923
+        }
+      ]
+    },
+    {
       "version": "0.1.0",
       "tag": "v0.1.0",
       "released_at": "2026-12-02T00:46:15.9545905Z",
